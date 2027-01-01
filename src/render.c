@@ -89,6 +89,7 @@ static int editorFindBracketPair(int *brow, int *bcol, int *mrow, int *mcol) {
         while (x < 0 || x >= r->rsize) {
             y += dir;
             if (y < 0 || y >= E.numrows) return BRACKET_UNMATCHED;
+            if (y >= E.hl_valid) editorHighlightUpTo(y + 1);
             r = &E.row[y];
             x = dir > 0 ? 0 : r->rsize - 1;
         }
@@ -176,6 +177,7 @@ void editorRefreshScreen(void) {
 
     editorUpdateGeometry();
     editorScroll();
+    editorHighlightUpTo(E.rowoff + E.screenrows);
     abAppendLit(&ab, VT_CURSOR_HIDE); /* Hide cursor. */
     abAppendLit(&ab, VT_HOME);        /* Go home. */
 

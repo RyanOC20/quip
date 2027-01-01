@@ -266,26 +266,46 @@ static int editorHighlightRow(erow *row, int state) {
 }
 
 /* Set every byte of row->hl (that corresponds to every character in the line)
- * to the right syntax highlight type (HL_* defines). The state a row ends in
- * is where the next row starts, so while that state changes, the following
- * rows are highlighted again too. This is a loop, not recursion: opening a
- * comment at the top of a huge file must not overflow the stack. */
+ * to the right syntax highlight type (HL_* defines), starting from the state
+ * the row above ended in. Returns 1 if the row's own end state changed. */
+static int editorHighlightOne(erow *row) {
+    row->hl = growBuf(row->hl, &row->hl_cap, row->rsize);
+    memset(row->hl, HL_NORMAL, row->rsize);
+    int in = row->idx > 0 ? E.row[row->idx - 1].hl_state : HL_ST_NORMAL;
+    if (in == HL_ST_INVALID) in = HL_ST_NORMAL;
+    int out = E.syntax ? editorHighlightRow(row, in) : HL_ST_NORMAL;
+    int changed = out != row->hl_state;
+    row->hl_state = out;
+    return changed;
+}
+
+/* Highlight rows up to, not including, 'end', where they are not already.
+ * Rows are highlighted only when something needs them, such as drawing them
+ * or a bracket scan crossing them, so opening a file costs a screenful of
+ * highlighting, not the whole file. */
+void editorHighlightUpTo(int end) {
+    if (end > E.numrows) end = E.numrows;
+    while (E.hl_valid < end) editorHighlightOne(&E.row[E.hl_valid++]);
+}
+
+/* Re-highlight 'row' after its text changed. The state a row ends in is where
+ * the next row starts, so while that state changes, the following rows are
+ * highlighted again too. This is a loop, not recursion: opening a comment at
+ * the top of a huge file must not overflow the stack. Rows not yet
+ * highlighted are left for editorHighlightUpTo, and once the change runs
+ * past the screen, the rest is handed to it too: those rows may never be
+ * shown, and opening a block comment then costs a screenful, not a file. */
 void editorUpdateSyntax(erow *row) {
-    while (1) {
-        row->hl = growBuf(row->hl, &row->hl_cap, row->rsize);
-        memset(row->hl, HL_NORMAL, row->rsize);
-        if (E.syntax == NULL) { /* No syntax, everything is HL_NORMAL. */
-            row->hl_state = HL_ST_NORMAL;
+    int screen_end = E.rowoff + E.screenrows;
+    while (row->idx < E.hl_valid) {
+        if (!editorHighlightOne(row)) return;
+        int next = row->idx + 1;
+        if (next >= E.hl_valid) return;
+        if (next >= screen_end) {
+            E.hl_valid = next;
             return;
         }
-
-        int in = row->idx > 0 ? E.row[row->idx - 1].hl_state : HL_ST_NORMAL;
-        if (in == HL_ST_INVALID) in = HL_ST_NORMAL;
-        int out = editorHighlightRow(row, in);
-        int changed = out != row->hl_state;
-        row->hl_state = out;
-        if (!changed || row->idx + 1 >= E.numrows) return;
-        row = &E.row[row->idx + 1];
+        row = &E.row[next];
     }
 }
 
