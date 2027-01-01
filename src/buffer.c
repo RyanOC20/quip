@@ -174,7 +174,8 @@ static void editorInsertRow(int at, const char *s, size_t len) {
     E.row[at].render_cap = 0;
     E.row[at].rsize = 0;
     E.row[at].idx = at;
-    E.numrows++; /* First, so highlight changes can reach the last row. */
+    if (at < E.hl_valid) E.hl_valid++; /* Highlighted below, by editorUpdateRow. */
+    E.numrows++;                       /* First, so highlight changes can reach the last row. */
     editorUpdateRow(E.row + at);
     E.dirty++;
 }
@@ -196,6 +197,7 @@ void editorDelRow(int at) {
     editorFreeRow(row);
     memmove(E.row + at, E.row + at + 1, sizeof(E.row[0]) * (E.numrows - at - 1));
     for (int j = at; j < E.numrows - 1; j++) E.row[j].idx--;
+    if (at < E.hl_valid) E.hl_valid--;
     E.numrows--;
     E.dirty++;
     /* The row that moved up now follows a different row: re-lex it. */
@@ -525,6 +527,7 @@ void editorFreeAllRows(void) {
     E.row = NULL;
     E.numrows = 0;
     E.rowcap = 0;
+    E.hl_valid = 0;
 }
 
 /* Tear down the current rows and rebuild them from serialized 'text' (rows

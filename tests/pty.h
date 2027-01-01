@@ -1,8 +1,8 @@
 /* Drives a real quip binary through a pseudo terminal, the way a user's
  * terminal would, and keeps a screen model of what it draws.
  *
- * quip redraws the whole screen once per key it reads, and every frame ends
- * by showing the cursor. The driver counts those frames, so after sending a
+ * quip draws one frame per key it reads, sending the lines that changed,
+ * and every frame ends by showing the cursor. The driver counts those frames, so after sending a
  * key it waits for exactly one new frame instead of sleeping. */
 #ifndef QUIP_TEST_PTY_H
 #define QUIP_TEST_PTY_H
@@ -23,7 +23,7 @@ typedef struct qopts {
     const char *const *files;      /* Extra files to create first: name, content,
                                       name, content, ..., NULL. */
     int lenient;                   /* Don't fail on output the screen model doesn't
-                                      know (differential runs compare raw bytes). */
+                                      know (differential runs compare screens). */
     long fsize_limit;              /* Largest file quip may write (RLIMIT_FSIZE); past it
                                       the kernel sends SIGXFSZ. 0 for no limit. */
     void (*setup)(struct quip *q); /* Called once the files exist, before quip starts. */

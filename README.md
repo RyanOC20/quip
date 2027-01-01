@@ -122,7 +122,7 @@ The tests are C and POSIX only, like quip. [CONTRIBUTING.md](CONTRIBUTING.md) de
 | `make test` | End-to-end tests (`tests/e2e/`). Pick tests with `T`, as in `make test T=undo` |
 | `make test-asan` | The same tests against a build with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `make fuzz` | Random editing sessions against the sanitizer build. Each failure is shrunk to the fewest keys and printed as a test to paste into `tests/e2e/`. Options go in `FUZZ`, as in `make fuzz FUZZ="-n 2000 -s 5000"` |
-| `make differential` | Replays random sessions against quip built from git ref `REF` (default `HEAD`) and the working tree, and fails on any difference in output or saved files. Refactoring must pass it |
+| `make differential` | Replays random sessions against quip built from git ref `REF` (default `HEAD`) and the working tree, and fails when any frame shows a different screen or a saved file differs. `DIFF=-b` also requires byte-identical terminal output, which refactoring must pass |
 | `make bench` | Times loading, scrolling, typing and highlighting on large files, plus memory and binary size. `make bench BENCH_REF=master` compares against a git ref and fails on a slowdown |
 | `make format` | Formats the C sources with clang-format (`.clang-format`). `make check-format` only checks |
 

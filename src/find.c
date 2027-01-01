@@ -89,6 +89,9 @@ void editorFind(int fd) {
             FIND_RESTORE_HL;
 
             if (match) {
+                /* Highlight the row now, or drawing it would later and
+                 * overwrite the match. */
+                editorHighlightUpTo(current + 1);
                 erow *row = &E.row[current];
                 last_match = current;
                 if (row->hl) {

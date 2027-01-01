@@ -103,9 +103,10 @@ fuzz: quip-asan tests/fuzz
 	QUIP_BIN=./quip-asan QUIP_FRAME_TIMEOUT_MS=30000 tests/fuzz -j $(JOBS) $(FUZZ)
 
 # Replay random sessions against quip built from git ref REF (in a git
-# worktree at .build/ref) and the working tree; any difference in terminal
-# output or saved files fails. Refactoring must pass this, for example
-# make differential REF=master DIFF="-n 500".
+# worktree at .build/ref) and the working tree; a frame that shows a different
+# screen, or a different saved file, fails. With DIFF="-b" the terminal output
+# must be byte-identical too, which refactoring must pass, for example
+# make differential REF=master DIFF="-n 500 -b".
 REF ?= HEAD
 DIFF ?= -n 100
 differential: quip tests/differential

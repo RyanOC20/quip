@@ -192,6 +192,10 @@ static void set_mode(screen *s, int mode, int on) {
     int bit = 0;
     switch (mode) {
     case 25:
+        /* A terminal holds back what it got inside a synchronized update,
+         * so a frame shown before the update ends would not be seen. */
+        if (on && (s->modes & MODE_SYNC))
+            screen_error(s, "cursor shown inside a synchronized update");
         s->cursor_visible = on;
         if (on) s->frames++;
         return;
@@ -213,6 +217,7 @@ static void set_mode(screen *s, int mode, int on) {
     case 1002: bit = MODE_MOUSE_BUTTON; break;
     case 1006: bit = MODE_MOUSE_SGR; break;
     case 2004: bit = MODE_BRACKET_PASTE; break;
+    case 2026: bit = MODE_SYNC; break;
     default: screen_error(s, "unknown private mode %d", mode); return;
     }
     if (on)

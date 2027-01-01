@@ -24,6 +24,7 @@ typedef struct cell {
 #define MODE_MOUSE_BUTTON  1 /* ?1002 */
 #define MODE_MOUSE_SGR     2 /* ?1006 */
 #define MODE_BRACKET_PASTE 4 /* ?2004 */
+#define MODE_SYNC          8 /* ?2026, synchronized output */
 
 typedef struct screen {
     int rows, cols;

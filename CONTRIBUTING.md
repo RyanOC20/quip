@@ -37,7 +37,7 @@ Workflow
     make format         # clang-format the sources
 
 * **Fixing a bug:** first write an end-to-end test in `tests/e2e/` that drives quip the way a user would and fails, then fix it. `make fuzz` prints any failure it finds as a ready-made test.
-* **Refactoring:** behavior must not change. `make differential REF=master` replays random editing sessions against both builds and fails on any difference in what quip draws or saves.
+* **Refactoring:** behavior must not change. `make differential REF=master` replays random editing sessions against both builds and fails on any difference in what quip shows or saves; add `DIFF=-b` to require byte-identical terminal output too.
 * **Performance:** `make bench BENCH_REF=master` compares speed, memory and binary size with master. CI fails a change that is more than 10% slower, or whose stripped binary grows more than 15%, on both its Linux and its macOS runner. Locally, treat any figure over the limit as a regression.
 * **Style:** `make format` before committing; CI runs `make check-format`. Warnings are errors in CI (`make WERROR=-Werror`), on Linux and macOS, with gcc and clang.
 

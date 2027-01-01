@@ -162,6 +162,9 @@ struct editorConfig {
     int ln_width;   /* Columns reserved for the line number gutter (0 if hidden). */
     int numrows;    /* Number of rows */
     int rowcap;     /* Allocated capacity of the row array. */
+    int hl_valid;   /* Rows [0, hl_valid) have current 'hl' and 'hl_state';
+                       the rest are highlighted when first needed, see
+                       editorHighlightUpTo. */
     int rawmode;    /* Is terminal raw mode enabled? */
     erow *row;      /* Rows */
     int dirty;      /* File modified but not saved. */
@@ -327,6 +330,7 @@ void editorSanitize(char *s, int n);
 void editorUpdateGeometry(void);
 void editorScroll(void);
 void editorRefreshScreen(void);
+void editorInvalidateScreen(void);
 void editorSetStatusMessage(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void editorClearStatusMessage(void);
 
@@ -334,6 +338,7 @@ void editorClearStatusMessage(void);
 int editorIsSeparator(int c);
 int hlAt(const char *p, int i, int n, const hldelim *d);
 void editorUpdateSyntax(erow *row);
+void editorHighlightUpTo(int end);
 int editorSyntaxToColor(int hl);
 void editorSelectSyntaxHighlight(char *filename);
 

@@ -34,8 +34,6 @@ void abAppend(struct abuf *ab, const char *s, int len) {
     ab->len += len;
 }
 
-static void abFree(struct abuf *ab) { free(ab->b); }
-
 /* Character column of the cursor: UTF-8 continuation bytes before it are not
  * counted, so a multibyte character advances the column by one. */
 static int editorCursorCharCol(void) {
@@ -89,6 +87,7 @@ static int editorFindBracketPair(int *brow, int *bcol, int *mrow, int *mcol) {
         while (x < 0 || x >= r->rsize) {
             y += dir;
             if (y < 0 || y >= E.numrows) return BRACKET_UNMATCHED;
+            if (y >= E.hl_valid) editorHighlightUpTo(y + 1);
             r = &E.row[y];
             x = dir > 0 ? 0 : r->rsize - 1;
         }
@@ -166,18 +165,40 @@ static void editorDrawGutter(struct abuf *ab, int filerow) {
     abAppendLit(ab, VT_RESET);
 }
 
-/* This function writes the whole screen using VT100 escape characters
- * starting from the logical state of the editor in the global state 'E'. */
+/* The last frame sent, one screen line after another: line i is the bytes
+ * up to line_end[i]. Each line starts and ends with the default attributes,
+ * so any line can be sent alone. The next frame sends only the lines that
+ * differ. The buffers are kept, so a frame allocates nothing. */
+static struct abuf frame_prev = ABUF_INIT, frame_cur = ABUF_INIT, frame_out = ABUF_INIT;
+static int *line_end_prev, *line_end_cur;
+static int lines_cap, lines_prev; /* lines_prev 0: redraw every line. */
+static int termcols_prev;
+
+/* Forget what the terminal shows, so the next frame draws every line: after
+ * a resize, or when the user asks with Ctrl-L. */
+void editorInvalidateScreen(void) { lines_prev = 0; }
+
+/* Compose the whole screen from the editor state in 'E', then send the
+ * terminal the lines that changed since the last frame, in one synchronized
+ * update. */
 void editorRefreshScreen(void) {
     int y;
     erow *r;
     char buf[32];
-    struct abuf ab = ABUF_INIT;
+    struct abuf ab = frame_cur;
+    ab.len = 0;
+    int nlines = E.screenrows + 2, line = 0;
+    if (nlines > lines_cap) {
+        lines_cap = nlines;
+        line_end_cur = realloc(line_end_cur, sizeof(int) * lines_cap);
+        line_end_prev = realloc(line_end_prev, sizeof(int) * lines_cap);
+        lines_prev = 0;
+    }
+#define END_LINE() (line_end_cur[line++] = ab.len)
 
     editorUpdateGeometry();
     editorScroll();
-    abAppendLit(&ab, VT_CURSOR_HIDE); /* Hide cursor. */
-    abAppendLit(&ab, VT_HOME);        /* Go home. */
+    editorHighlightUpTo(E.rowoff + E.screenrows);
 
     /* The bracket under the cursor and its partner, if any. No cursor is
      * shown in the text while the file tree has focus. */
@@ -207,7 +228,8 @@ void editorRefreshScreen(void) {
 
         if (filerow >= E.numrows) {
             if (!E.ln_width) abAppendLit(&ab, "~");
-            abAppendLit(&ab, VT_CLEAR_EOL "\r\n");
+            abAppendLit(&ab, VT_CLEAR_EOL);
+            END_LINE();
             continue;
         }
 
@@ -372,7 +394,7 @@ void editorRefreshScreen(void) {
          * column, where an erase would wipe the character just drawn. */
         if (cells < E.screencols) abAppendLit(&ab, VT_CLEAR_EOL);
         if (sel_newline) abAppendLit(&ab, VT_REVERSE_OFF);
-        abAppendLit(&ab, "\r\n");
+        END_LINE();
     }
 
     /* Create a two rows status, spanning the gutter and text. First row: */
@@ -408,7 +430,8 @@ void editorRefreshScreen(void) {
             cols++;
         }
     }
-    abAppendLit(&ab, VT_RESET "\r\n");
+    abAppendLit(&ab, VT_RESET);
+    END_LINE();
 
     /* Second row depends on E.statusmsg and the status message update time. */
     if (E.ft_open) ftBlankCell(&ab);
@@ -416,6 +439,27 @@ void editorRefreshScreen(void) {
     int msglen = strlen(E.statusmsg);
     if (msglen && time(NULL) - E.statusmsg_time < 5)
         abAppend(&ab, E.statusmsg, textFit(E.statusmsg, msglen, statuscols, &cols));
+    END_LINE();
+#undef END_LINE
+
+    /* Send the lines that differ from the last frame, each from its first
+     * column. A different size or count of lines redraws them all. */
+    struct abuf *out = &frame_out;
+    out->len = 0;
+    abAppendLit(out, VT_SYNC_BEGIN VT_CURSOR_HIDE);
+    int all = lines_prev != nlines || termcols_prev != E.termcols;
+    for (int i = 0; i < nlines; i++) {
+        int start = i ? line_end_cur[i - 1] : 0, len = line_end_cur[i] - start;
+        if (!all) {
+            int pstart = i ? line_end_prev[i - 1] : 0;
+            if (line_end_prev[i] - pstart == len &&
+                !memcmp(frame_prev.b + pstart, ab.b + start, len))
+                continue;
+        }
+        int pl = snprintf(buf, sizeof(buf), "\x1b[%d;1H", i + 1);
+        abAppend(out, buf, pl);
+        abAppend(out, ab.b + start, len);
+    }
 
     /* Put the cursor at its current position. */
     if (E.ft_open && E.ft_focus) {
@@ -424,7 +468,7 @@ void editorRefreshScreen(void) {
         if (srow < 0) srow = 0;
         if (srow >= E.screenrows) srow = E.screenrows - 1;
         snprintf(buf, sizeof(buf), "\x1b[%d;1H", srow + 1);
-        abAppend(&ab, buf, strlen(buf));
+        abAppend(out, buf, strlen(buf));
     } else {
         /* The cursor goes at its screen column, counted from the first one
          * on screen, past the sidebar and gutter. */
@@ -433,11 +477,20 @@ void editorRefreshScreen(void) {
         if (tx < 0) tx = 0;
         snprintf(buf, sizeof(buf), "\x1b[%d;%dH", E.cy - E.rowoff + 1,
                  1 + E.ft_width + E.ln_width + tx);
-        abAppend(&ab, buf, strlen(buf));
+        abAppend(out, buf, strlen(buf));
     }
-    abAppendLit(&ab, VT_CURSOR_SHOW); /* Show cursor. */
-    writeAll(STDOUT_FILENO, ab.b, ab.len);
-    abFree(&ab);
+    /* The update ends before the cursor shows, so it appears with the frame. */
+    abAppendLit(out, VT_SYNC_END VT_CURSOR_SHOW);
+    writeAll(STDOUT_FILENO, out->b, out->len);
+
+    /* This frame is what the terminal shows now. */
+    frame_cur = frame_prev;
+    frame_prev = ab;
+    int *t = line_end_cur;
+    line_end_cur = line_end_prev;
+    line_end_prev = t;
+    lines_prev = nlines;
+    termcols_prev = E.termcols;
 }
 
 /* Set an editor status message for the second line of the status, at the
