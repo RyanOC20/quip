@@ -165,7 +165,9 @@ jobs:
         run: |
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
           echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$CLANG_FORMAT_MAJOR main" | sudo tee /etc/apt/sources.list.d/llvm.list >/dev/null
-          sudo apt-get update -qq
+          # An unrelated runner repository that fails to update must not stop
+          # the install: the LLVM repository is what matters here.
+          sudo apt-get update -qq || echo "::warning::apt-get update failed for some repository"
           sudo apt-get install -y -qq "clang-format-$CLANG_FORMAT_MAJOR"
 
       - name: Check formatting

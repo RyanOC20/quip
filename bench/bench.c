@@ -173,6 +173,9 @@ static double median(double *xs, int n) {
 }
 
 int main(int argc, char **argv) {
+    /* A slow runner takes seconds to load the 200k line files; the default
+     * frame timeout is meant for the small test files. */
+    setenv("QUIP_FRAME_TIMEOUT_MS", "120000", 0);
     const char *bins[2] = {NULL, NULL};
     int nbins = 0, runs = 7;
     double pct = 10, size_pct = 15;
