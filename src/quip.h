@@ -330,6 +330,7 @@ void editorSanitize(char *s, int n);
 void editorUpdateGeometry(void);
 void editorScroll(void);
 void editorRefreshScreen(void);
+void editorInvalidateScreen(void);
 void editorSetStatusMessage(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void editorClearStatusMessage(void);
 

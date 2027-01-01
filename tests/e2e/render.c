@@ -154,3 +154,51 @@ TEST(full_width_line_keeps_last_column) {
     CHECK_INT(qcell(q, 1, 80)->cp, 'E');
     qquit(q);
 }
+
+/* Bytes quip writes for the next key. */
+static size_t bytes_for_key(quip *q, const char *key) {
+    size_t before = q->rawlen;
+    qkey(q, key);
+    return q->rawlen - before;
+}
+
+/* A frame sends only the lines that changed: typing on one line redraws that
+ * line and the status bar, not the 20 other lines on screen. */
+TEST(frame_sends_changed_lines_only) {
+    char text[24 * 40] = "";
+    for (int i = 0; i < 22; i++) strcat(text, "int some_variable_name = 42;\n");
+    quip *q = qstart("a.c", text);
+    size_t full = bytes_for_key(q, K_CTRL_L);
+    size_t typed = bytes_for_key(q, "x");
+    CHECK_STR(qrow(q, 1), "  1 xint some_variable_name = 42;");
+    CHECK_STR(qrow(q, 22), " 22 int some_variable_name = 42;");
+    if (typed * 4 > full) {
+        printf("typing sent %zu bytes, a full redraw %zu\n", typed, full);
+        test_fail(__FILE__, __LINE__, "typing redrew more than the changed lines");
+    }
+    qquit(q);
+}
+
+/* Ctrl-L draws every line again, for a screen something else wrote over. */
+TEST(ctrl_l_redraws_every_line) {
+    quip *q = qstart("a.txt", "one\ntwo\n");
+    qkey(q, K_CTRL_L);
+    /* Scribble over the model, as another program writing to the terminal
+     * would; only a full redraw puts the text back. */
+    screen_feed(&q->scr, "\x1b[1;1Hjunk\x1b[2;1Hjunk", 18);
+    qkey(q, K_CTRL_L);
+    CHECK_STR(qrow(q, 1), "  1 one");
+    CHECK_STR(qrow(q, 2), "  2 two");
+    qquit(q);
+}
+
+/* Frames are synchronized updates, which end before the cursor shows. */
+TEST(frames_are_synchronized_updates) {
+    quip *q = qstart("a.txt", "one\n");
+    qkey(q, "x");
+    CHECK(!(q->scr.modes & MODE_SYNC));
+    const char *end = "\x1b[?2026l\x1b[?25h";
+    size_t n = strlen(end);
+    CHECK(q->rawlen >= n && !memcmp(q->raw + q->rawlen - n, end, n));
+    qquit(q);
+}

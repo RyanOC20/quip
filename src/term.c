@@ -423,6 +423,7 @@ void editorWatchResize(void) {
 static void editorHandleResize(void) {
     winch_pending = 0;
     updateWindowSize();
+    editorInvalidateScreen(); /* A resize can leave anything on the screen. */
     if (E.ft_scroll > E.ft_vcount) E.ft_scroll = E.ft_vcount ? E.ft_vcount - 1 : 0;
     editorRefreshScreen();
 }

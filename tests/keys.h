@@ -41,6 +41,7 @@
 #define K_CTRL_C     "\x03"
 #define K_CTRL_E     "\x05"
 #define K_CTRL_F     "\x06"
+#define K_CTRL_L     "\x0c"
 #define K_CTRL_Q     "\x11"
 #define K_CTRL_S     "\x13"
 #define K_CTRL_V     "\x16"

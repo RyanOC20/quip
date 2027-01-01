@@ -871,7 +871,10 @@ void editorProcessKeypress(int fd) {
         editorSelClear();
         editorMoveCursor(ARROW_DOWN);
         break;
-    case CTRL_L: undo_last_insert = 0; break;
+    case CTRL_L: /* Ctrl-l: redraw the whole screen */
+        undo_last_insert = 0;
+        editorInvalidateScreen();
+        break;
     case ESC:
         undo_last_insert = 0;
         editorSelClear();

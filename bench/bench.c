@@ -45,11 +45,12 @@ typedef struct metric {
     double floor; /* Differences below this are noise. */
 } metric;
 
-enum { M_LOAD, M_SCROLL, M_TYPE, M_CASCADE, M_BRACKET, M_RSS, M_SIZE, NMETRICS };
+enum { M_LOAD, M_SCROLL, M_TYPE, M_TYPE_BYTES, M_CASCADE, M_BRACKET, M_RSS, M_SIZE, NMETRICS };
 static const metric metrics[NMETRICS] = {
     {"load 200k lines", "ms", 1, 2.0},
     {"page down, 12MB file", "ms/frame", 1, 0.2},
     {"type a key, 200k lines", "ms/key", 1, 0.2},
+    {"bytes sent per typed key", "bytes", 1, 16},
     {"open a block comment, 200k lines", "ms", 1, 2.0},
     {"unmatched bracket scan, 12MB", "ms/frame", 1, 0.5},
     {"peak memory, 12MB file", "MB", 1, 1.0},
@@ -88,9 +89,11 @@ static void measure_child(const char *bin, double *v) {
 
     /* Typing in the middle of a line: re-highlights one row. */
     for (int i = 0; i < 10; i++) qkey(q, K_DOWN);
+    size_t sent = q->rawlen;
     t = now_ms();
     for (int i = 0; i < 50; i++) qkey(q, "x");
     v[M_TYPE] = (now_ms() - t) / 50;
+    v[M_TYPE_BYTES] = (double)(q->rawlen - sent) / 50;
 
     /* "/" then "*" at the top: every row after it becomes a comment. */
     qkey(q, K_CTRL_UP);

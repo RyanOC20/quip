@@ -32,6 +32,10 @@ int writeAll(int fd, const void *buf, size_t len);
 #define VT_MOUSE_ON        "\x1b[?1002h\x1b[?1006h"
 #define VT_MOUSE_OFF       "\x1b[?1006l\x1b[?1002l"
 #define VT_CLIPBOARD_QUERY "\x1b]52;c;?\x07" /* OSC 52 clipboard read. */
+/* Synchronized output: the terminal shows what comes between these at once,
+ * so a frame never appears half drawn. Terminals without it ignore them. */
+#define VT_SYNC_BEGIN      "\x1b[?2026h"
+#define VT_SYNC_END        "\x1b[?2026l"
 
 /* Text attributes (SGR). */
 #define VT_RESET       "\x1b[0m" /* All attributes off. */
