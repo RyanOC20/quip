@@ -1,9 +1,10 @@
 /* Differential test: replays the same random editing sessions against two
- * quip binaries and requires byte-identical results, both the terminal
- * output and the saved file. Used to prove that a refactoring changed no
- * behavior.
+ * quip binaries and requires the same results: the same screen after every
+ * frame, as a terminal shows it, and the same saved file. Used to prove that
+ * a change kept the behavior. With -b the terminal output must also be byte
+ * for byte the same, which a pure refactoring must pass.
  *
- *   tests/differential OLD_BIN NEW_BIN [-n cases] [-s first_seed] [-k keys]
+ *   tests/differential OLD_BIN NEW_BIN [-n cases] [-s first_seed] [-k keys] [-b]
  *
  * Each session ends with Ctrl-S so the saved file can be compared too. */
 #include <errno.h>
@@ -18,6 +19,7 @@
 #include "keygen.h"
 #include "keys.h"
 #include "pty.h"
+#include "screen.h"
 #include "test.h"
 
 typedef struct result {
@@ -138,6 +140,56 @@ static void result_free(result *r) {
     free(r->err);
 }
 
+/* Where the frame that starts at 'from' ends: just past the next cursor
+ * show, or at the end of the output. */
+static size_t frame_end(const char *out, size_t len, size_t from) {
+    static const char show[] = "\x1b[?25h";
+    size_t n = sizeof(show) - 1;
+    for (size_t i = from; i + n <= len; i++)
+        if (!memcmp(out + i, show, n)) return i + n;
+    return len;
+}
+
+/* What the user sees: every cell, the cursor and the terminal modes. */
+static int same_screen(const screen *a, const screen *b) {
+    if (a->x != b->x || a->y != b->y || a->cursor_visible != b->cursor_visible ||
+        a->alt != b->alt || a->modes != b->modes || a->cursor_shape != b->cursor_shape)
+        return 0;
+    for (int y = 0; y < a->rows; y++)
+        for (int x = 0; x < a->cols; x++) {
+            const cell *p = screen_cell(a, y, x), *q = screen_cell(b, y, x);
+            if (p->cp != q->cp || p->fg != q->fg || p->bg != q->bg || p->attr != q->attr) return 0;
+        }
+    return 1;
+}
+
+/* Compare two sessions frame by frame. Returns 1 if every frame shows the
+ * same screen, else prints the first frame that differs and returns 0. */
+static int same_frames(const kcase *c, const result *a, const result *b) {
+    screen sa, sb;
+    screen_init(&sa, c->rows, c->cols);
+    screen_init(&sb, c->rows, c->cols);
+    size_t oa = 0, ob = 0;
+    int same = 1;
+    for (long f = 1; same && (oa < a->outlen || ob < b->outlen); f++) {
+        size_t ea = frame_end(a->out, a->outlen, oa), eb = frame_end(b->out, b->outlen, ob);
+        screen_feed(&sa, a->out + oa, (int)(ea - oa));
+        screen_feed(&sb, b->out + ob, (int)(eb - ob));
+        oa = ea;
+        ob = eb;
+        if (!same_screen(&sa, &sb)) {
+            char *da = screen_dump(&sa), *db = screen_dump(&sb);
+            printf("  frame %ld differs\n  old:\n%s\n  new:\n%s\n", f, da, db);
+            free(da);
+            free(db);
+            same = 0;
+        }
+    }
+    screen_free(&sa);
+    screen_free(&sb);
+    return same;
+}
+
 /* Show where two outputs first differ. */
 static void show_diff(const char *a, size_t alen, const char *b, size_t blen) {
     size_t i = 0;
@@ -164,7 +216,7 @@ static void show_diff(const char *a, size_t alen, const char *b, size_t blen) {
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: %s OLD_BIN NEW_BIN [-n cases] [-s first_seed] [-k keys]\n",
+        fprintf(stderr, "usage: %s OLD_BIN NEW_BIN [-n cases] [-s first_seed] [-k keys] [-b]\n",
                 argv[0]);
         return 2;
     }
@@ -173,7 +225,7 @@ int main(int argc, char **argv) {
         perror("binary");
         return 2;
     }
-    int cases = 100, nkeys = 120;
+    int cases = 100, nkeys = 120, bytes = 0;
     uint32_t first = 1;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "-n") && i + 1 < argc)
@@ -182,6 +234,8 @@ int main(int argc, char **argv) {
             first = (uint32_t)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "-k") && i + 1 < argc)
             nkeys = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-b"))
+            bytes = 1;
     }
     const char *tmp = getenv("TMPDIR");
     char base[PATH_MAX];
@@ -204,9 +258,12 @@ int main(int argc, char **argv) {
             printf("seed %u: could not run (%s / %s)\n", seed, a.err ? a.err : "ok",
                    b.err ? b.err : "ok");
             failed++;
-        } else if (a.outlen != b.outlen || memcmp(a.out, b.out, a.outlen) != 0) {
+        } else if (bytes && (a.outlen != b.outlen || memcmp(a.out, b.out, a.outlen) != 0)) {
             printf("seed %u: terminal output differs\n", seed);
             show_diff(a.out, a.outlen, b.out, b.outlen);
+            differ++;
+        } else if (!bytes && !same_frames(&c, &a, &b)) {
+            printf("seed %u: screen differs\n", seed);
             differ++;
         } else if (a.filelen != b.filelen ||
                    (a.filelen > 0 && memcmp(a.file, b.file, a.filelen) != 0)) {

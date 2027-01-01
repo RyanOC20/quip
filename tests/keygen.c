@@ -36,6 +36,7 @@ static const struct {
                  "\xa5\xe6\x97\xa5"
                  "\xe6\x97\xa5\xe6\x97\xa5\xe6\x97\xa5\xe6\x97\xa5 ab\n\tx\xc3\xa9\n"},
     {"lines.txt", NULL}, /* numbered lines, filled in below */
+    {"long.c", NULL},    /* C past the screen, filled in below */
 };
 
 // clang-format off: grouped by kind
@@ -86,6 +87,18 @@ void kcase_make(kcase *c, uint32_t seed, int nkeys) {
         char *buf = malloc(80 * 12 + 1);
         int o = 0;
         for (int i = 1; i <= 80; i++) o += sprintf(buf + o, "line %d\n", i);
+        c->content = buf;
+    } else if (!strcmp(c->file, "long.c")) {
+        /* Comments, strings and brackets across many rows, so sessions reach
+         * rows that are not highlighted yet. */
+        static const char *const pat[] = {
+            "int f%d(int x) { /* open\n",       "   still comment %d */ return x; }\n",
+            "char *s%d = \"a /* not */ b\";\n", "// line %d {\n",
+            "if (x) { y[%d] = 0x1F; }\n",
+        };
+        char *buf = malloc(120 * 48 + 1);
+        int o = 0;
+        for (int i = 0; i < 120; i++) o += sprintf(buf + o, pat[i % 5], i);
         c->content = buf;
     } else {
         c->content = starts[pick].content ? strdup(starts[pick].content) : NULL;
